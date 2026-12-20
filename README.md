@@ -1,8 +1,12 @@
 # QuickOps
 
-[Open the live demo](https://quickops-three.vercel.app). Everyone shares the same queue, so use sample data only.
+[Open the live demo on Vercel](https://quickops-three.vercel.app)
 
 QuickOps helps a coordinator decide who can take the next request. Add a request, choose the skill it needs and estimate the effort in points. **Run assignment** distributes the work across the team and explains why anything left in the queue is still waiting.
+
+The demo started with all nine sample requests unassigned. Click **Run assignment** to see who gets each request. Everyone shares the same queue, so you may see changes from earlier visitors. Please use sample data only.
+
+If someone has already run assignment, you can [run the app locally](#run-it-locally) with a fresh database to try the first run yourself.
 
 ![The nine sample requests after the first assignment run](output/playwright/queue.png)
 
