@@ -1,4 +1,5 @@
-﻿import { DatabaseSync } from "node:sqlite";
+﻿import { withHostedDatabase } from "./hosted-store";
+import { DatabaseSync } from "node:sqlite";
 import seed from "../seed.json";
 import {
   assignRequests,
@@ -70,8 +71,15 @@ function readQueue(db: DatabaseSync): Queue {
 }
 
 // Take the write lock before reading capacity or generating the next ID.
-function transaction<T>(work: (db: DatabaseSync) => T): T {
-  const db = new DatabaseSync(process.env.QUEUE_DB || "queue.sqlite");
+function transaction<T>(work: (db: DatabaseSync) => T, readOnly = false) {
+  if (process.env.VERCEL) {
+    return withHostedDatabase((path) => runTransaction(path, work), readOnly);
+  }
+  return runTransaction(process.env.QUEUE_DB || "queue.sqlite", work);
+}
+
+function runTransaction<T>(path: string, work: (db: DatabaseSync) => T): T {
+  const db = new DatabaseSync(path);
   try {
     db.exec("PRAGMA busy_timeout = 5000; BEGIN IMMEDIATE");
     initialize(db);
@@ -85,7 +93,7 @@ function transaction<T>(work: (db: DatabaseSync) => T): T {
 }
 
 export function getQueue() {
-  return transaction(readQueue);
+  return transaction(readQueue, true);
 }
 
 export function createRequest(input: RequestInput) {

@@ -1,6 +1,6 @@
-export function respond(operation: () => unknown, status = 200) {
+﻿export async function respond(operation: () => unknown, status = 200) {
   try {
-    return Response.json(operation(), {
+    return Response.json(await operation(), {
       status,
       headers: { "Cache-Control": "no-store" },
     });

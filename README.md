@@ -1,5 +1,7 @@
 # QuickOps
 
+[Open the live demo](https://quickops-three.vercel.app). Everyone shares the same queue, so use sample data only.
+
 QuickOps helps a coordinator decide who can take the next request. Add a request, choose the skill it needs and estimate the effort in points. **Run assignment** distributes the work across the team and explains why anything left in the queue is still waiting.
 
 ![The nine sample requests after the first assignment run](output/playwright/queue.png)
@@ -79,4 +81,4 @@ The [tests](tests/queue.test.mjs) cover the sample assignments, request ordering
 
 ## Assessment notes
 
-The initial implementation and verification took about seven minutes with AI assistance, starting from an existing Next.js project. All required features are complete. I kept the app local and skipped the optional deployment.
+The initial implementation and verification took about seven minutes with AI assistance, starting from an existing Next.js project. All required features are complete. The live demo uses a private Vercel Blob store to keep the SQLite file between requests. Each write checks the file version before saving and retries if another request changed it. Copying the whole database works for this small demo. For a larger queue I would use a hosted SQL database.
