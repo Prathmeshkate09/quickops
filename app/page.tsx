@@ -1,69 +1,211 @@
-import Image from "next/image";
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { type Queue, type RequestInput } from "@/lib/queue";
+import RequestForm from "./request-form";
+import QueueTable from "./queue-table";
+
+async function fetchQueue(path: string, options?: RequestInit) {
+  const response = await fetch(path, options);
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || "Queue operation failed.");
+  return data;
+}
 
 export default function Home() {
+  const [queue, setQueue] = useState<Queue>({ agents: [], requests: [] });
+  const [priority, setPriority] = useState("all");
+  const [status, setStatus] = useState("All");
+  const [busy, setBusy] = useState("Loading");
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const dialog = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetchQueue("/api/queue")
+      .then((data) => {
+        if (active) setQueue(data);
+      })
+      .catch(() => {
+        if (active)
+          setError("Could not load requests. Refresh the page to retry.");
+      })
+      .finally(() => {
+        if (active) setBusy("");
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  async function submit(input?: RequestInput) {
+    setBusy(input ? "Saving" : "Assigning");
+    setError("");
+    setMessage("");
+    try {
+      const data = await fetchQueue(input ? "/api/queue" : "/api/assign", {
+        method: "POST",
+        headers: input ? { "Content-Type": "application/json" } : {},
+        body: input ? JSON.stringify(input) : undefined,
+      });
+      setQueue(data);
+      if (input) {
+        dialog.current?.close();
+        setPriority("all");
+        setStatus("All");
+        setMessage(
+          data.createdId +
+            " added to the queue. Run assignment to find an agent.",
+        );
+      } else {
+        const blocked = data.requests.filter(
+          (r: Queue["requests"][number]) => r.reason === "no_capacity",
+        ).length;
+        const count = data.unassignedIds.length;
+        setMessage(
+          `${data.assignedCount} newly assigned · ${count} unassigned (${blocked} without capacity, ${count - blocked} without a matching skill)`,
+        );
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Please try again.");
+    } finally {
+      setBusy("");
+    }
+  }
+
+  const requests = queue.requests.filter(
+    (r) => priority === "all" || r.priority === Number(priority),
+  );
+  const groups = {
+    All: requests,
+    Assigned: requests.filter((r) => r.agentId),
+    Unassigned: requests.filter((r) => !r.agentId),
+  };
+  const disabled = Boolean(busy) || !queue.agents.length;
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
+    <>
+      <header>
+        <div className="wrap">
+          <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true">
+            <path
+              fill="#53dfc4"
+              d="M8 3h21l-5 6H3zm-3 9h20l-5 6H0zm3 9h12l-5 6H3z"
             />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+          </svg>
+          QuickOps <span>Operations workspace</span>
         </div>
+      </header>
+      <main className="wrap">
+        <div className="heading">
+          <h1>Request queue</h1>
+          <div className="actions">
+            <button
+              disabled={disabled}
+              onClick={() => {
+                setError("");
+                dialog.current?.showModal();
+              }}
+            >
+              <span aria-hidden="true">＋</span> New request
+            </button>
+            <button
+              className="primary"
+              disabled={disabled}
+              onClick={() => submit()}
+            >
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 14 14"
+                aria-hidden="true"
+              >
+                <path fill="currentColor" d="M2 1v12l11-6z" />
+              </svg>
+              {busy === "Assigning" ? "Assigning…" : "Run assignment"}
+            </button>
+          </div>
+        </div>
+        {busy === "Loading" && <p role="status">Loading queue…</p>}
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+        {queue.agents.length > 0 && (
+          <>
+            <section className="team" aria-label="Team capacity">
+              {queue.agents.map((agent) => {
+                const used = queue.requests
+                  .filter((r) => r.agentId === agent.id)
+                  .reduce((sum, r) => sum + r.effortPoints, 0);
+                return (
+                  <div className="agent" key={agent.id}>
+                    <div className="line">
+                      <b>
+                        <i className={agent.id}>{agent.name[0]}</i>
+                        {agent.name}
+                      </b>
+                      <small>{agent.skills.join(" · ").toUpperCase()}</small>
+                    </div>
+                    <div className="line">
+                      <progress
+                        value={used}
+                        max={agent.capacityPoints}
+                        aria-label={agent.name + " capacity used"}
+                      />
+                      <small>
+                        {used} / {agent.capacityPoints} pts used
+                      </small>
+                    </div>
+                  </div>
+                );
+              })}
+            </section>
+            {message && (
+              <p className="success" role="status">
+                {message}
+              </p>
+            )}
+            <section className="panel" aria-label="Requests">
+              <div className="filters">
+                <div className="tabs">
+                  {Object.entries(groups).map(([name, items]) => (
+                    <button
+                      key={name}
+                      aria-pressed={status === name}
+                      onClick={() => setStatus(name)}
+                    >
+                      {name} <span>{items.length}</span>
+                    </button>
+                  ))}
+                </div>
+                <select
+                  aria-label="Filter priority"
+                  value={priority}
+                  onChange={(e) => setPriority(e.target.value)}
+                >
+                  <option value="all">All priorities</option>
+                  <option value="1">P1 · High</option>
+                  <option value="2">P2 · Medium</option>
+                  <option value="3">P3 · Low</option>
+                </select>
+              </div>
+              <QueueTable
+                agents={queue.agents}
+                requests={groups[status as keyof typeof groups]}
+              />
+            </section>
+          </>
+        )}
+        <RequestForm
+          dialog={dialog}
+          saving={busy === "Saving"}
+          error={error}
+          onSave={submit}
+        />
       </main>
-    </div>
+    </>
   );
 }
